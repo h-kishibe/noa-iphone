@@ -33,5 +33,6 @@ targets:
     dependencies:
       - sdk: Metal.framework
       - sdk: MetalKit.framework
+      - sdk: Accelerate.framework
       - sdk: AVFoundation.framework
       - sdk: Foundation.framework
