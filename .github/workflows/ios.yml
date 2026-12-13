@@ -1,0 +1,68 @@
+name: iOS unsigned build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+
+      - name: Fetch speech.cpp v0.18.0 (pinned)
+        run: |
+          git clone --depth 1 --branch v0.18.0 https://github.com/nyosegawa/speech.cpp.git deps/speech.cpp
+          git -C deps/speech.cpp submodule update --init --depth 1
+
+      - name: Trim speech.cpp to the irodori-tts family
+        run: python3 scripts/trim_families.py deps/speech.cpp/CMakeLists.txt
+
+      - name: Build libspeech for iOS (arm64, Metal)
+        run: |
+          cmake -S deps/speech.cpp -B build/speech-ios \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DSPEECH_FAMILIES=irodori-tts \
+            -DGGML_METAL=ON \
+            -DGGML_METAL_EMBED_LIBRARY=ON \
+            -DGGML_BLAS=OFF
+          cmake --build build/speech-ios --target speech-static -j 3
+
+      - name: Stage the static libraries
+        run: |
+          mkdir -p Vendor/speech/lib
+          find build/speech-ios -name '*.a' -exec cp -v {} Vendor/speech/lib/ \;
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild -project NoaIrodori.xcodeproj -scheme NoaIrodori \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package the unsigned .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/NoaIrodori.app build/Payload/
+          cd build && zip -qry NoaIrodori-unsigned.ipa Payload
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoaIrodori-unsigned-ipa
+          path: build/NoaIrodori-unsigned.ipa
