@@ -26,6 +26,10 @@ final class SpeechEngine: ObservableObject {
     @Published var metricsText: String?
     @Published var hasClip = false
     @Published var lastError: String?
+    /// 音声合成そのものが動いているか。ダウンロードやモデル読み込み中の
+    /// `busy` とは別で、会話画面が「合成中は二重送信しない」判定に使う
+    /// （読み込み中でも送信は受け付け、返事の読み上げだけ待たせるため）。
+    @Published var isSynthesizing = false
 
     private let store: IrodoriV5ModelStore
     private let voiceDirectory: URL
@@ -246,11 +250,15 @@ final class SpeechEngine: ObservableObject {
 
     // MARK: - 読み上げ
 
-    func speak(text: String) {
+    /// 合成を開始できたら true。busy 中・モデル無し・空文字では何もせず false
+    /// （従来どおり無視するが、会話画面が結果を知れるようにした）。
+    @discardableResult
+    func speak(text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !trimmed.isEmpty, let engine = currentEngine() else { return }
+        guard !busy, !trimmed.isEmpty, let engine = currentEngine() else { return false }
         stopPlayback()
         lastError = nil
+        isSynthesizing = true
         busyText = loaded ? "合成中…" : "合成中…（初回はモデル読み込みで数十秒かかることがあります）"
         UIApplication.shared.isIdleTimerDisabled = true
         let request = IrodoriV5Request(text: trimmed, referenceURL: voiceURL())
@@ -270,14 +278,17 @@ final class SpeechEngine: ObservableObject {
                     m.audioSeconds, m.synthesisMS / 1000, m.loadMS / 1000,
                     m.rtf, m.totalRTF, m.segments)
                 busyText = nil
+                isSynthesizing = false
                 UIApplication.shared.isIdleTimerDisabled = false
                 play(url)
             } catch {
                 busyText = nil
+                isSynthesizing = false
                 UIApplication.shared.isIdleTimerDisabled = false
                 lastError = "合成に失敗しました: \(error.localizedDescription)"
             }
         }
+        return true
     }
 
     func replay() {

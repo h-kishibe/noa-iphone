@@ -2,9 +2,33 @@ import SwiftUI
 import UniformTypeIdentifiers
 import IrodoriTTSV5
 
+/// ルート。SpeechEngine はここで1つだけ持ち、会話と読み上げで共有する
+/// （モデル・声・再生の状態が二重にならないように）。既定は会話タブ。
 @MainActor
 struct ContentView: View {
     @StateObject private var engine = SpeechEngine()
+    @State private var selectedTab = 0
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            ConversationView(engine: engine, selectedTab: $selectedTab)
+                .tag(0)
+                .tabItem {
+                    Label("会話", systemImage: "bubble.left.and.bubble.right")
+                }
+            ReadAloudView(engine: engine)
+                .tag(1)
+                .tabItem {
+                    Label("読み上げ", systemImage: "speaker.wave.2")
+                }
+        }
+    }
+}
+
+/// 第1段の画面（モデル取得・声取り込み・読み上げ）。中身は従来のまま。
+@MainActor
+struct ReadAloudView: View {
+    @ObservedObject var engine: SpeechEngine
     @State private var text = "こんにちは、わたしはのあです。今日も会えてうれしいな。"
     @State private var importingVoice = false
     @State private var showingLicenses = false

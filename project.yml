@@ -24,12 +24,18 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: のあTTS
+        # ASCII only: SideStore/AltSign sends this as Apple's appIdName
+        # (alphanumerics and spaces only). "のあTTS" was rejected 2026-12-19.
+        # The in-app navigation title stays Japanese.
+        CFBundleName: NoaTTS
+        CFBundleDisplayName: Noa TTS
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSMicrophoneUsageDescription: "のあと声で会話するためにマイクを使います。聞き取った声は文字にして、あなたの接続設定の中継へだけ送ります。"
+        NSSpeechRecognitionUsageDescription: "話した言葉を文字にして、のあへ送るために音声認識を使います。対応端末では端末の中だけで認識します。"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.noa.irodori
@@ -39,4 +45,5 @@ targets:
       - sdk: CoreML.framework
       - sdk: Accelerate.framework
       - sdk: AVFoundation.framework
+      - sdk: Speech.framework
       - sdk: Foundation.framework
