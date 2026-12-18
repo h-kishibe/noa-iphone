@@ -366,8 +366,9 @@ struct ConversationView: View {
                         finish(error: "返事が空だったよ。もう一度送ってみてね。")
                         return
                     }
-                    // mood は受け取るだけで読み上げない。本文だけ読む。
-                    appendMessage(role: "noa", text: reply)
+                    // mood は受け取るだけで読み上げない。吹き出しには
+                    // [吐息] 等の演技タグを出さず、読み上げにだけ渡す。
+                    appendMessage(role: "noa", text: Self.displayText(reply))
                     await speakReply(reply)
                     return
                 case "error":
@@ -442,6 +443,17 @@ struct ConversationView: View {
         if let error = error {
             errorText = error
         }
+    }
+
+    /// 表示用: [...] / ［...］ / <...> の演技タグを外す（読み上げ文は別）。
+    private static func displayText(_ text: String) -> String {
+        var result = text
+        for pattern in ["\\[[^\\[\\]]*\\]", "［[^［］]*］", "</?[A-Za-z][^>]*>"] {
+            result = result.replacingOccurrences(of: pattern, with: "",
+                                                 options: .regularExpression)
+        }
+        let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? text : trimmed
     }
 
     private func appendMessage(role: String, text: String) {
