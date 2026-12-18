@@ -12,6 +12,7 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGNING_ALLOWED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
 targets:
   NoaIrodori:
     type: application
@@ -40,3 +41,13 @@ targets:
       - sdk: Accelerate.framework
       - sdk: AVFoundation.framework
       - sdk: Foundation.framework
+    preBuildScripts:
+      - name: Typecheck diagnostics
+        script: |
+          set +e
+          echo "::notice::xcode $(xcodebuild -version | tr '\n' ' ') sdk=$SDKROOT products=$BUILT_PRODUCTS_DIR"
+          echo "::notice::products: $(ls "$BUILT_PRODUCTS_DIR" 2>/dev/null | tr '\n' ' ')"
+          xcrun swiftc -typecheck -swift-version 5 -sdk "$SDKROOT" -target arm64-apple-ios18.0 -I "$BUILT_PRODUCTS_DIR" -F "$BUILT_PRODUCTS_DIR" "$SRCROOT/App/NoaApp.swift" "$SRCROOT/App/SpeechEngine.swift" "$SRCROOT/App/ContentView.swift" > /tmp/tc.log 2>&1
+          echo "::notice::typecheck exit=$?"
+          grep -E "error:|warning:" /tmp/tc.log | head -8 | while IFS= read -r line; do echo "::error::$line"; done
+          exit 0
