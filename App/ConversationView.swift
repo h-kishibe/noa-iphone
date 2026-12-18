@@ -25,6 +25,7 @@ struct ConversationView: View {
     @State private var errorText: String?
     @State private var importingConnection = false
     @State private var didPrepareModel = false
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -54,6 +55,12 @@ struct ConversationView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                }
+                // キーボードがタブを隠したまま閉じられなくなる不具合（2026-12-19
+                // 実機）への対策。キーボード上の「閉じる」が一番確実な出口。
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("閉じる") { inputFocused = false }
                 }
             }
             .fileImporter(isPresented: $importingConnection,
@@ -122,6 +129,9 @@ struct ConversationView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 10)
             }
+            // 履歴をスクロールしても、タップしてもキーボードが閉じる。
+            .scrollDismissesKeyboard(.immediately)
+            .simultaneousGesture(TapGesture().onEnded { inputFocused = false })
             .onAppear {
                 scrollToBottom(proxy)
             }
@@ -216,6 +226,7 @@ struct ConversationView: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 Button {
+                    inputFocused = false
                     if !voiceInput.isRecording {
                         // のあが喋っている途中でも、押せば止めて聞く側に回る。
                         engine.stopPlayback()
@@ -237,6 +248,7 @@ struct ConversationView: View {
                 TextField("のあへのメッセージ", text: $input, axis: .vertical)
                     .lineLimit(1...3)
                     .textFieldStyle(.roundedBorder)
+                    .focused($inputFocused)
 
                 Button {
                     if send(input) {

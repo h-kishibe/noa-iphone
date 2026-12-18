@@ -32,6 +32,7 @@ struct ReadAloudView: View {
     @State private var text = "こんにちは、わたしはのあです。今日も会えてうれしいな。"
     @State private var importingVoice = false
     @State private var showingLicenses = false
+    @FocusState private var textFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -69,7 +70,9 @@ struct ReadAloudView: View {
                 Section("読み上げ") {
                     TextField("読み上げるテキスト", text: $text, axis: .vertical)
                         .lineLimit(3...6)
+                        .focused($textFocused)
                     Button("読み上げ") {
+                        textFocused = false
                         engine.speak(text: text)
                     }
                     .disabled(engine.activeKind == nil || engine.busy
@@ -114,6 +117,15 @@ struct ReadAloudView: View {
 
                 Section {
                     Button("利用条件とライセンス") { showingLicenses = true }
+                }
+            }
+            // スクロールでも、キーボード上の「閉じる」でも抜けられる
+            // （2026-12-19 実機でキーボードがタブを隠したまま閉じられなかった）。
+            .scrollDismissesKeyboard(.immediately)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("閉じる") { textFocused = false }
                 }
             }
             .navigationTitle("のあTTS")
