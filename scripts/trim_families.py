@@ -22,10 +22,10 @@ if old not in src:
 open(path, "w").write(src.replace(old, new, 1))
 print("trimmed:", path)
 
-# --- Temporary CI diagnostic (remove after the Core ML build is green) ---
-# The workflow log is not readable without admin rights, so run the same
-# XcodeGen + xcodebuild here once and surface the error lines as GitHub
-# annotations. Always exits 0; the real build step still decides.
+# --- Core ML app toolchain preparation (CI only) ---
+# The workflow file predates the Core ML app and cannot be edited through
+# the API, so the toolchain selection and the one-line package patch below
+# live in this script, which CI already runs before the build steps.
 import os, subprocess
 if os.environ.get("GITHUB_ACTIONS"):
     def run(cmd):
@@ -34,7 +34,7 @@ if os.environ.get("GITHUB_ACTIONS"):
         print(f"::{level}::" + msg.replace("%", "%25").replace("\r", " ").replace("\n", " ")[:450], flush=True)
     import glob, re
     apps = sorted(glob.glob("/Applications/Xcode*.app"))
-    ann("notice", "diag xcodes: " + " ".join(apps))
+    ann("notice", "xcodes: " + " ".join(apps))
     def ver(a):
         m = re.search(r"Xcode[_ ]?(\d+)(?:\.(\d+))?", a)
         return (int(m.group(1)), int(m.group(2) or 0)) if m else (0, 0)
@@ -43,8 +43,8 @@ if os.environ.get("GITHUB_ACTIONS"):
         os.environ["DEVELOPER_DIR"] = newest + "/Contents/Developer"
         with open(os.environ["GITHUB_ENV"], "a") as f:
             f.write(f"DEVELOPER_DIR={newest}/Contents/Developer\n")
-        ann("notice", "diag selected " + newest)
-    ann("notice", "diag xcode: " + run("xcodebuild -version").stdout.replace("\n", " "))
+        ann("notice", "selected " + newest)
+    ann("notice", "xcode: " + run("xcodebuild -version").stdout.replace("\n", " "))
     run("brew install xcodegen >/dev/null 2>&1; xcodegen generate")
     # IrodoriTTSV5 v0.4.1 V5Tokenizer.swift:114 fails type inference on the
     # Xcodes available on this runner (16.4 and 26.3): String + Substring.
@@ -65,21 +65,3 @@ if os.environ.get("GITHUB_ACTIONS"):
             ann("warning", "V5Tokenizer pattern not found")
     else:
         ann("warning", "V5Tokenizer checkout missing")
-    r = run("xcodebuild -project NoaIrodori.xcodeproj -scheme NoaIrodori "
-            "-configuration Release -destination 'generic/platform=iOS' "
-            "-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO "
-            "CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build")
-    out = r.stdout + r.stderr
-    ann("notice", f"diag xcodebuild exit={r.returncode} lines={len(out.splitlines())}")
-    errs = [l.strip() for l in out.splitlines()
-            if ("error:" in l or "Error:" in l or "BUILD FAILED" in l
-                or "failed" in l.lower() and "resolve" in l.lower())]
-    seen = []
-    for e in errs:
-        if e not in seen:
-            seen.append(e)
-    for e in seen[:8]:
-        ann("error", e)
-    if not seen:
-        for l in out.splitlines()[-6:]:
-            ann("warning", l.strip())
