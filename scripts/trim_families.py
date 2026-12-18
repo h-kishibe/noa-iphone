@@ -54,6 +54,7 @@ if os.environ.get("GITHUB_ACTIONS"):
         "-derivedDataPath build/dd -resolvePackageDependencies")
     tok = "build/dd/SourcePackages/checkouts/irodori-tts-coreml/Sources/IrodoriTTSV5/V5Tokenizer.swift"
     if os.path.exists(tok):
+        os.chmod(tok, 0o644)  # SPM checkouts are read-only
         t = open(tok).read()
         old = "return first.prefix + source[first.start..<last.end] + last.suffix"
         if old in t:
