@@ -31,8 +31,8 @@ targets:
         CFBundleDisplayName: Noa TTS
         # Bump on EVERY build handed to SideStore: same version as the
         # installed app (1.0/1) was silently ignored on 2026-12-19.
-        CFBundleShortVersionString: "1.2"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.3"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

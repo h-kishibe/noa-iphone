@@ -26,6 +26,7 @@ struct ConversationView: View {
     @State private var importingConnection = false
     @State private var didPrepareModel = false
     @FocusState private var inputFocused: Bool
+    @State private var turnTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -55,12 +56,6 @@ struct ConversationView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                }
-                // キーボードがタブを隠したまま閉じられなくなる不具合（2026-12-19
-                // 実機）への対策。キーボード上の「閉じる」が一番確実な出口。
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("閉じる") { inputFocused = false }
                 }
             }
             .fileImporter(isPresented: $importingConnection,
@@ -177,13 +172,23 @@ struct ConversationView: View {
                         .font(.footnote)
                 }
             }
-            if let statusText = statusText {
+            if let status = statusText {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text(statusText)
+                    Text(status)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if isSending {
+                        Button("やめる") {
+                            turnTask?.cancel()
+                            turnTask = nil
+                            statusText = nil
+                            isSending = false
+                            noticeText = "待つのをやめたよ。もう一度送れるよ。"
+                        }
+                        .font(.footnote)
+                    }
                 }
             }
             if let busyText = engine.busyText {
@@ -330,7 +335,7 @@ struct ConversationView: View {
         isSending = true
         statusText = "送ってる…"
         appendMessage(role: "hiroshi", text: text)
-        Task { @MainActor in
+        turnTask = Task { @MainActor in
             await runTurn(text: text, connection: connection)
         }
         return true
@@ -353,11 +358,12 @@ struct ConversationView: View {
         var unknownCount = 0
         var lastNetworkError: String?
         while Date() < deadline {
+            if Task.isCancelled { return }
             do {
                 let remaining = deadline.timeIntervalSinceNow
                 let result = try await RelayClient.fetchTurn(
                     connection: connection, id: jobID,
-                    timeout: min(35, max(5, remaining + 2)))
+                    timeout: min(25, max(1, remaining)))
                 switch result.status {
                 case "done":
                     let reply = (result.reply ?? "")
@@ -404,12 +410,14 @@ struct ConversationView: View {
                     statusText = "つながりにくいけど、もう少し待ってる…"
                 }
             } catch {
+                if Task.isCancelled { return }
                 lastNetworkError = error.localizedDescription
                 statusText = "つながりにくいけど、もう少し待ってる…"
             }
-            if Date() >= deadline { break }
+            if Date() >= deadline || Task.isCancelled { break }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
+        if Task.isCancelled { return }
         var message = "100秒待っても返事が来なかったよ。代役では埋めないので、少し置いてもう一度送ってみてね。"
         if let lastNetworkError = lastNetworkError {
             message += "（最後の通信エラー: \(lastNetworkError)）"

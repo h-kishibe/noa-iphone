@@ -122,12 +122,6 @@ struct ReadAloudView: View {
             // スクロールでも、キーボード上の「閉じる」でも抜けられる
             // （2026-12-19 実機でキーボードがタブを隠したまま閉じられなかった）。
             .scrollDismissesKeyboard(.immediately)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("閉じる") { textFocused = false }
-                }
-            }
             .navigationTitle("のあTTS")
             .fileImporter(isPresented: $importingVoice,
                           allowedContentTypes: [.audio, .mp3],
