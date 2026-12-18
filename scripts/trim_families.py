@@ -46,9 +46,27 @@ if os.environ.get("GITHUB_ACTIONS"):
         ann("notice", "diag selected " + newest)
     ann("notice", "diag xcode: " + run("xcodebuild -version").stdout.replace("\n", " "))
     run("brew install xcodegen >/dev/null 2>&1; xcodegen generate")
+    # IrodoriTTSV5 v0.4.1 V5Tokenizer.swift:114 fails type inference on the
+    # Xcodes available on this runner (16.4 and 26.3): String + Substring.
+    # Resolve packages into the real DerivedData and apply the one-line
+    # String(...) wrap to the checkout; the build step reuses it.
+    run("xcodebuild -project NoaIrodori.xcodeproj -scheme NoaIrodori "
+        "-derivedDataPath build/dd -resolvePackageDependencies")
+    tok = "build/dd/SourcePackages/checkouts/irodori-tts-coreml/Sources/IrodoriTTSV5/V5Tokenizer.swift"
+    if os.path.exists(tok):
+        t = open(tok).read()
+        old = "return first.prefix + source[first.start..<last.end] + last.suffix"
+        if old in t:
+            open(tok, "w").write(t.replace(old,
+                "return first.prefix + String(source[first.start..<last.end]) + last.suffix", 1))
+            ann("notice", "patched V5Tokenizer String wrap")
+        else:
+            ann("warning", "V5Tokenizer pattern not found")
+    else:
+        ann("warning", "V5Tokenizer checkout missing")
     r = run("xcodebuild -project NoaIrodori.xcodeproj -scheme NoaIrodori "
             "-configuration Release -destination 'generic/platform=iOS' "
-            "-derivedDataPath /tmp/diag-dd CODE_SIGNING_ALLOWED=NO "
+            "-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO "
             "CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build")
     out = r.stdout + r.stderr
     ann("notice", f"diag xcodebuild exit={r.returncode} lines={len(out.splitlines())}")
