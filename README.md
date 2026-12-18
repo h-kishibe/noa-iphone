@@ -1,35 +1,54 @@
 # のあTTS（noa-iphone）
 
-iPhone の中だけで動く、最小の読み上げアプリ。第1段（関門つぶし）の目的は
-「テキストを打つと のあ の声で読み上げる」未署名 .ipa を CI で作ること。
+iPhone の中だけで動く、最小の読み上げアプリ（Core ML 版）。
+テキストを打つと、取り込んだ参照音声の声で端末内合成して読み上げる。
+LLM・音声認識は含まない第1段。
 
 ## 構成
 
-- アプリ: SwiftUI の最小アプリ（`App/`）。XcodeGen（`project.yml`）でプロジェクトを生成する
-- 音声合成: [speech.cpp](https://github.com/nyosegawa/speech.cpp) **v0.18.0** の
-  libspeech（C API）を静的リンク。ggml の Metal バックエンド有効、
-  Metal シェーダはバイナリ埋め込み（GGML_METAL_EMBED_LIBRARY）
-- モデル: Irodori-TTS v5 MF の GGUF Q8_0（1.65GB）
-  `sakasegawa/Irodori-TTS-v5-Small-MF-GGUF` の
-  `Irodori-TTS-1.3B-MF-v5-Q8_0.gguf` を、アプリの初回操作で
-  Hugging Face から端末へ直接ダウンロードする
-- 声: 個人の声ファイル（`.voice.gguf`）はリポジトリに入れない。
-  アプリのファイル取り込み UI から端末へ取り込む
+- アプリ: SwiftUI の最小アプリ（`App/`）、iOS 18.0 以降。
+  XcodeGen（`project.yml`）でプロジェクトを生成する
+- 音声合成: [Corvelis/irodori-tts-coreml](https://github.com/Corvelis/irodori-tts-coreml)
+  **v0.4.1** の Swift Package 製品 `IrodoriTTSV5`（Core ML、外部依存なし）
+- モデル: アプリには同梱しない。初回にアプリ内から端末へ直接ダウンロードする
+  （SHA 検証つき、Application Support に保存）
+  - 既定: Irodori-TTS v5 Small MF INT8（約1.6GB、Wi-Fi 推奨）
+  - 任意: DeNA PDD2 高速版（単体約1.5GB、MF 取得済みなら共有分を再利用して
+    追加約0.9GB）。アプリ内で切り替えでき、切り替え時はエンジンを
+    作り直して再ロードする（初回ロードは数十秒かかることがある）
+  - ダウンロードは前面前提なので、画面を開いたまま待つ
+- 声: 個人の参照音声はリポジトリにもアプリにも含めない。初回にアプリの
+  ファイル取り込み UI から音声ファイル（MP3 等、0.5〜30秒）を取り込むと
+  Application Support に永続保存され、以後はそれが既定の声になる。
+  選び直しもできる。未取り込みの場合はモデルの既定の声で読む
+- 読み上げ結果には合成時間・RTF 等の計測値を小さく表示する
+- 演技タグはパッケージ側の英語タグ（`<whisper>` 等）のみ有効。
+  日本語タグは本文として扱われる
 
-speech.cpp は全ファミリーをビルドするのが既定だが、このアプリに要るのは
-irodori-tts だけなので、`scripts/trim_families.py` で CMakeLists を
-書き換えて `-DSPEECH_FAMILIES=irodori-tts` を効くようにしている。
+旧 speech.cpp / GGUF 経路のヘッダ（`App/speech.h`、`App/BridgingHeader.h`）と
+`scripts/trim_families.py` は履歴として残してあるが、現在のアプリは
+リンクも参照もしない（`project.yml` の excludes で除外）。
+
+## ライセンス
+
+- IrodoriTTSV5 パッケージ: Apache License 2.0
+- モデル: Irodori-TTS v5 Small MF 等は MIT、Meta DACVAE は Apache-2.0、
+  DeNA PDD2 / 蒸留デコーダーは MIT / Apache-2.0
+- 全文・著作権表示はパッケージのリポジトリと各モデルの配布元を参照。
+  アプリ内にも「利用条件とライセンス」画面がある
+- 他の人の声を再現するには本人の明示的な同意が必要
 
 ## ビルド
 
 push すると GitHub Actions（macos-15）が走り、未署名 `.ipa` が
 artifact `NoaIrodori-unsigned-ipa` として得られる。
 
-流れ: speech.cpp を固定タグで取得 → iOS arm64 向けに libspeech を
-ビルド → XcodeGen でプロジェクト生成 → xcodebuild（署名なし）→
-Payload を zip して .ipa 化。
+流れ: XcodeGen でプロジェクト生成（Swift Package は xcodebuild が解決）→
+xcodebuild（署名なし、iOS arm64）→ Payload を zip して .ipa 化。
+ワークフロー前段の speech.cpp ビルドは旧経路の名残で、現在のアプリには
+不要だが結果には影響しない。
 
 ## 端末への入れ方
 
 未署名 .ipa は SideStore 等で自分の Apple ID で署名して入れる想定
-（このリポジトリの範囲外）。
+（このリポジトリの範囲外）。iOS 18.0 以降が必要。
