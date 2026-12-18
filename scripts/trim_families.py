@@ -32,6 +32,18 @@ if os.environ.get("GITHUB_ACTIONS"):
         return subprocess.run(cmd, shell=True, capture_output=True, text=True)
     def ann(level, msg):
         print(f"::{level}::" + msg.replace("%", "%25").replace("\r", " ").replace("\n", " ")[:450], flush=True)
+    import glob, re
+    apps = sorted(glob.glob("/Applications/Xcode*.app"))
+    ann("notice", "diag xcodes: " + " ".join(apps))
+    def ver(a):
+        m = re.search(r"Xcode[_ ]?(\d+)(?:\.(\d+))?", a)
+        return (int(m.group(1)), int(m.group(2) or 0)) if m else (0, 0)
+    newest = max(apps, key=ver) if apps else None
+    if newest and ver(newest) >= (26, 0):
+        os.environ["DEVELOPER_DIR"] = newest + "/Contents/Developer"
+        with open(os.environ["GITHUB_ENV"], "a") as f:
+            f.write(f"DEVELOPER_DIR={newest}/Contents/Developer\n")
+        ann("notice", "diag selected " + newest)
     ann("notice", "diag xcode: " + run("xcodebuild -version").stdout.replace("\n", " "))
     run("brew install xcodegen >/dev/null 2>&1; xcodegen generate")
     r = run("xcodebuild -project NoaIrodori.xcodeproj -scheme NoaIrodori "
